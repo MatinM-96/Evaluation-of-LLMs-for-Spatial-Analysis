@@ -1,66 +1,111 @@
-# LLM–GIS Agent Proof of Concept (PoC)
+# Agentic GIS Pipeline
 
-This project demonstrates how to integrate a Large Language Model (LLM) with a PostGIS spatial database to answer geographic questions using natural language.  
-The system uses Azure OpenAI ( `gpt-4o-mini` for deployment and 'text-embedding-3-large' is used to create embeddings) to translate user queries into SQL, create embeddings for retrieval and geospatial grounding, run those queries on PostGIS, and return the results as an interactive table.
+The agent backend used in *Process Over Outcome: A Layered Framework for
+Evaluating Agentic LLM Reliability in GIS Task Execution* (ICAART).
 
-Example query:
-> “Find 100 residential houses within 200 meters of a river in Kristiansand.”
+An LLM receives a natural-language spatial request and drives a stateful
+workflow — database and schema discovery, an explicit plan, SQL validation,
+execution, and, when needed, repair or replanning — before returning an answer.
+Database access is mediated by a Model Context Protocol (MCP) tool layer, so
+every tool call, SQL event, guard rejection, retry, and replan is recorded in a
+single trace. The paper scores that trace, not just the final answer.
 
-The goal is to show an end-to-end pipeline from:
-**Natural language → LLM planner → Structure plan → SQL → PostGIS → Visualization(map).**
+The companion **dataset** (the 30 benchmark tasks, the ground-truth
+specifications, and the 7,800 per-run records) is published separately on the
+Hugging Face Hub. This repository is the code that produced those runs.
 
----
+## Layout
 
-## Installation
+```
+config.py                         env-backed configuration (no secrets in the file)
+.env.example                      every variable config.py and the backend read
+backend/
+  evaluation/
+    pipeline_runner.py            entry point: runs the benchmark for a model list
+    agent_graph.py                the LangGraph agent loop and model routing
+    agent_tools_node.py           tool-call execution node
+    agent_models.py               ModelParams (per-run caps)
+    reporting.py                  per-run result.json / logs.json assembly
+    eval_server.py                read-only dashboard over stored results
+    ground_truth.json             reference specification for B1-B30
+    prompts/
+      system_prompt.txt           the single shared system prompt
+      agent_helpers.py            prompt loading and helpers
+  mcp/
+    server/                       discovery tools, step tools, geometry utilities
+    client/                       MCP client used by the agent
+  database/                       per-database connection routing
+  embeddings/                     optional layer retrieval (inactive in the paper's runs)
+  storage/                        Azure Blob sink for result.json / logs.json
+  tools/                          auxiliary tools (routing via OpenRouteService)
+```
 
-#### 1.1 Clone the project
+## Setup
 
 ```bash
-git clone https://github.com/MatinM-96/NordKart-MasterOppgave.git
-cd NordKart-MasterOppgave
-```
-#### 1.2 Install requirements
-
-All dependencies are listed in `requirements.txt`. Install them with:
-
-```bash
-pip install -r requirements.txt
+python -m venv .venv && source .venv/bin/activate
+pip install -e .            # or: pip install -r requirements from pyproject
+cp .env.example .env        # then fill in
 ```
 
-## Setup: Azure OpenAI and database credentials (.env)
+You need:
 
-All secrets (keys, endpoints, DB connection string) are stored in a `.env` file that is not committed to Git.
+- **Ten PostGIS databases** built from the open Norwegian datasets listed in the
+  paper's appendix (GeoNorge), one connection string each in `.env`.
+- **Model endpoints**: Azure OpenAI for the gpt-4o-mini family, Azure AI Foundry
+  for the managed models (`gpt-5-mini`, `DeepSeek-V3.2`, `Mistral-Large-3`), a
+  local Ollama server for `functiongemma`, and an OpenAI-compatible server
+  (vLLM) for the open dense/MoE models. The routing is in
+  `backend/evaluation/agent_graph.py::get_model`; add the open models to
+  `AZURE_MODEL_DEPLOYMENT` / the vLLM branch to match your deployment.
+- **Azure Blob Storage** for the per-run `result.json` and `logs.json`.
 
-#### 2.1 Create `.env` file
+## Running the benchmark
 
-In the project root (same folder as `requirements.txt`), create a file named `.env`:
-
-```bash
-touch .env
-```
-
-Open it in your editor and add:
-
-```env
-AZURE_OPENAI_ENDPOINT=https://YOUR-RESOURCE-NAME.openai.azure.com
-AZURE_OPENAI_KEY=YOUR_AZURE_OPENAI_KEY
-PGCONN_STRING=postgresql://USERNAME:PASSWORD@HOST:5432/DATABASE
-```
-
-
-#### 2.2 Load and test the environment variables
-
-In a Python shell or Jupyter notebook:
+`backend/evaluation/pipeline_runner.py::main` holds the run configuration used
+for the paper: the 30 tasks, `no_embed_runs = 20`, `embed_runs = 0`, and
 
 ```python
-from dotenv import load_dotenv
-import os
-
-load_dotenv()
-print("AZURE_OPENAI_ENDPOINT =", os.getenv("AZURE_OPENAI_ENDPOINT"))
-print("AZURE_OPENAI_KEY is set:", os.getenv("AZURE_OPENAI_KEY") is not None)
-print("PGCONN_STRING is set:", os.getenv("PGCONN_STRING") is not None)
+ModelParams(
+    temperature=0.0, max_tokens=2000, timeout=300, max_retries=0,
+    max_iterations=50, max_plan_steps=10, max_replans=2,
+    max_sql_repairs=2, max_step_retries=2,
+    use_embeddings=True,          # overridden to False for the no-embedding runs
+    tool_choice="auto",
+)
 ```
 
----
+Set `model_ids` to the models you want, then run the entry point with both the
+repository root and `backend/evaluation/` on the path (the module mixes
+package-qualified and flat imports):
 
+```bash
+PYTHONPATH="$PWD:$PWD/backend/evaluation" python backend/evaluation/pipeline_runner.py
+```
+
+Each model–task pair runs 20 times. Results land in Azure Blob under
+`$STORAGE_VERSION`.
+
+## Scoring
+
+The three-layer scores, the 14 Layer 2 criteria, and the 10 workflow-stage
+indicators are computed from the stored traces by the analysis scripts, which
+live with the paper's figure and table code (see the paper's data/code
+availability statement). The parsed per-run records are in the Hugging Face
+dataset as `runs.parquet`.
+
+## Reproducibility note
+
+A byte-for-byte re-run is not expected: the managed model APIs drift, the
+open models depend on the exact served weights and serving configuration, and
+even at temperature 0 the runs are not fully deterministic — about 19% of
+model–task conditions produced a split outcome across their 20 repeats. This
+code is provided so the workflow, the guards, and the tool layer that generated
+the published traces can be inspected and rebuilt, not as a fixed-output
+harness.
+
+## License
+
+MIT for the code. The ground-truth specification (`ground_truth.json`) is
+CC BY 4.0. The underlying Norwegian geodata is not redistributed here; see the
+GeoNorge source pages in the paper's appendix.
