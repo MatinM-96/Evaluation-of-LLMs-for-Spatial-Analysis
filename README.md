@@ -52,12 +52,20 @@ You need:
 
 - **Ten PostGIS databases** built from the open Norwegian datasets listed in the
   paper's appendix (GeoNorge), one connection string each in `.env`.
-- **Model endpoints**: Azure OpenAI for the gpt-4o-mini family, Azure AI Foundry
-  for the managed models (`gpt-5-mini`, `DeepSeek-V3.2`, `Mistral-Large-3`), a
-  local Ollama server for `functiongemma`, and an OpenAI-compatible server
-  (vLLM) for the open dense/MoE models. The routing is in
-  `backend/evaluation/agent_graph.py::get_model`; add the open models to
-  `AZURE_MODEL_DEPLOYMENT` / the vLLM branch to match your deployment.
+- **Model endpoints** for the 13 evaluated models, routed by
+  `backend/evaluation/agent_graph.py::get_model`:
+  - `gpt-5-mini`, `DeepSeek-V3.2`, `Mistral-Large-3` — Azure AI Foundry
+    (`AZURE_FOUNDRY_ENDPOINT`).
+  - The nine open models (`gemma-4-31b-vllm`, `qwen2.5-32b-vllm`,
+    `mistral-small-24b-vllm`, `qwen3-4b-vllm`, `qwen3-8b-vllm`,
+    `qwen3-coder-30b-vllm`, `mistral-nemo-12b-vllm`, `gpt-oss-120b-vllm`,
+    `llama-3.3-70b-fp8-vllm`) — a local **vLLM** server behind an
+    OpenAI-compatible endpoint (`VLLM_ENDPOINT`). Serve each with
+    `--served-model-name` equal to the model id; the Hugging Face checkpoint
+    each id corresponds to is in the comment beside it in
+    `config.py::AZURE_MODEL_DEPLOYMENT`. Quantisation and revision affect
+    results, so pin them to match your run.
+  - `functiongemma` — a local **Ollama** server.
 - **Azure Blob Storage** for the per-run `result.json` and `logs.json`.
 
 ## Running the benchmark

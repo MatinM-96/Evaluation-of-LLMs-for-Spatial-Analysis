@@ -44,81 +44,76 @@ ORS_API_KEY = os.getenv("ORS_API_KEY", "")
 AZURE_FOUNDRY_KEY = os.getenv("AZURE_FOUNDRY_KEY")
 AZURE_FOUNDRY_ENDPOINT = os.getenv("AZURE_FOUNDRY_ENDPOINT")
 
+# The nine open models were served locally with vLLM behind an
+# OpenAI-compatible endpoint. Point this at your vLLM server; the API key is
+# whatever the server expects (vLLM ignores it by default, so "EMPTY" is fine).
+VLLM_ENDPOINT = os.getenv("VLLM_ENDPOINT", "http://localhost:8000/v1")
+VLLM_API_KEY = os.getenv("VLLM_API_KEY", "EMPTY")
 
 
 
-
+# model_id -> deployment / served-model name.
+#
+# The three managed models are Azure AI Foundry deployments. The nine open
+# models were served with vLLM; the value here is the --served-model-name and
+# the comment is the Hugging Face checkpoint (adjust both to match your own
+# deployment — quantisation and revision affect results).
 AZURE_MODEL_DEPLOYMENT = {
-    # Azure OpenAI
-    "gpt-35-turbo":          "gpt-35-turbo",
-    "gpt-35-turbo-16k":      "gpt-35-turbo-16k",
-    "gpt-35-turbo-instruct": "gpt-35-turbo-instruct",
-    "gpt-4":                 "gpt-4",
-    "gpt-4o":                "gpt-4o",
-    "gpt-4o-mini":           "gpt-4o-mini",
-    "gpt-4.1-nano":          "gpt-4.1-nano",
-    # Azure Foundry — GPT
-    "gpt-4-32k":             "gpt-4-32k",
-    "gpt-4.1":               "gpt-4.1",
-    "gpt-4.1-mini":          "gpt-4.1-mini",
-    "gpt-4.5-preview":       "gpt-4.5-preview",
-    "gpt-5-mini":            "gpt-5-mini",
-    "o1":                    "o1",
-    "o3":                    "o3",
-    "o3-mini":               "o3-mini",
-    "o3-pro":                "o3-pro",
-    "o4-mini":               "o4-mini",
-    # Azure Foundry — andre
-    "Mistral-Large-3":       "Mistral-Large-3",
-    "Mistral-small-2503":    "mistral-small-2503",
-    "Llama-4-Maverick":      "Llama-4-Maverick-17B-128E-Instruct-FP8",
-    "grok-3-mini":           "grok-3-mini",
-    "grok-3":                "grok-3",
-    "DeepSeek-V3-0324":      "DeepSeek-V3-0324",
-    "DeepSeek-V3.1":           "DeepSeek-V3.1",
-    "DeepSeek-V3.2":         "DeepSeek-V3.2",
-    "Cohere-command-r":      "Cohere-command-r-08-2024",
-    "Phi-4":                 "Phi-4",
-    # Anthropic Claude via Azure Foundry
-    "claude-haiku-4-5":      "claude-haiku-4-5-20251001",
-    "claude-sonnet-4-5":     "claude-sonnet-4-5-20251014",
+    # --- Azure AI Foundry (managed) ---
+    "gpt-5-mini":              "gpt-5-mini",
+    "DeepSeek-V3.2":           "DeepSeek-V3.2",
+    "Mistral-Large-3":         "Mistral-Large-3",
+    # --- vLLM (local, OpenAI-compatible) ---
+    "gemma-4-31b-vllm":        "gemma-4-31b-vllm",        # google/gemma-4-31B-it
+    "qwen2.5-32b-vllm":        "qwen2.5-32b-vllm",        # Qwen/Qwen2.5-32B-Instruct
+    "mistral-small-24b-vllm":  "mistral-small-24b-vllm",  # mistralai/Mistral-Small-24B-Instruct-2501
+    "qwen3-8b-vllm":           "qwen3-8b-vllm",           # Qwen/Qwen3-8B
+    "qwen3-4b-vllm":           "qwen3-4b-vllm",           # Qwen/Qwen3-4B
+    "qwen3-coder-30b-vllm":    "qwen3-coder-30b-vllm",    # Qwen/Qwen3-Coder-30B-A3B-Instruct
+    "mistral-nemo-12b-vllm":   "mistral-nemo-12b-vllm",   # mistralai/Mistral-Nemo-Instruct-2407
+    "gpt-oss-120b-vllm":       "gpt-oss-120b-vllm",       # openai/gpt-oss-120b
+    "llama-3.3-70b-fp8-vllm":  "llama-3.3-70b-fp8-vllm",  # nvidia/Llama-3.3-70B-Instruct-FP8
 }
 
-AZURE_OPENAI_MODEL_IDS = {
-    "gpt-35-turbo",
-    "gpt-35-turbo-16k",
-    "gpt-35-turbo-instruct",
-    "gpt-4",
-    "gpt-4o",
-    "gpt-4o-mini",
-    "gpt-4.1-nano",
+# Reached through AzureChatOpenAI (azure_deployment). None of the paper's
+# models are in this group; kept for completeness.
+AZURE_OPENAI_MODEL_IDS: set[str] = set()
+
+# Reached through a local vLLM server (ChatOpenAI with a custom base_url).
+VLLM_MODEL_IDS = {
+    "gemma-4-31b-vllm",
+    "qwen2.5-32b-vllm",
+    "mistral-small-24b-vllm",
+    "qwen3-8b-vllm",
+    "qwen3-4b-vllm",
+    "qwen3-coder-30b-vllm",
+    "mistral-nemo-12b-vllm",
+    "gpt-oss-120b-vllm",
+    "llama-3.3-70b-fp8-vllm",
 }
 
 
 
+AZURE_FOUNDRY_MODEL_IDS = (
+    set(AZURE_MODEL_DEPLOYMENT.keys()) - AZURE_OPENAI_MODEL_IDS - VLLM_MODEL_IDS
+)
 
-
-
-AZURE_FOUNDRY_MODEL_IDS = set(AZURE_MODEL_DEPLOYMENT.keys()) - AZURE_OPENAI_MODEL_IDS
-
-
-
-
-
-
-
-
-
-# ALL_MODELS = list(AZURE_MODEL_DEPLOYMENT.keys())
-
-
-
-
-
-
-
-
-ALL_MODELS = ["Mistral-Large-3", "gpt-5-mini"]
+# The 13 models evaluated in the paper.
+ALL_MODELS = [
+    "gemma-4-31b-vllm",
+    "gpt-5-mini",
+    "DeepSeek-V3.2",
+    "qwen2.5-32b-vllm",
+    "Mistral-Large-3",
+    "mistral-small-24b-vllm",
+    "qwen3-8b-vllm",
+    "qwen3-4b-vllm",
+    "qwen3-coder-30b-vllm",
+    "gpt-oss-120b-vllm",
+    "llama-3.3-70b-fp8-vllm",
+    "mistral-nemo-12b-vllm",
+    "functiongemma",
+]
 
 
 

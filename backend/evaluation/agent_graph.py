@@ -17,6 +17,9 @@ from config import (
     AZURE_OPENAI_MODEL_IDS,
     AZURE_FOUNDRY_MODEL_IDS,
     OLLAMA_MODEL_IDS,
+    VLLM_MODEL_IDS,
+    VLLM_ENDPOINT,
+    VLLM_API_KEY,
 )
 
 from agent_models import AgentState, ModelParams, AgentRunError
@@ -68,6 +71,8 @@ def _runtime_info_from_ai(model_id: str, dep: str | None, ai) -> dict:
             provider = "azure_openai"
         elif model_id in AZURE_FOUNDRY_MODEL_IDS:
             provider = "azure_foundry"
+        elif model_id in VLLM_MODEL_IDS:
+            provider = "vllm"
         elif model_id in OLLAMA_MODEL_IDS:
             provider = "ollama"
         else:
@@ -123,6 +128,18 @@ def get_model(model_id: str, tools, params: ModelParams):
             api_key=AZURE_OPENAI_KEY,
             base_url=AZURE_FOUNDRY_ENDPOINT,
             temperature=params.temperature,
+            timeout=params.timeout,
+            max_retries=provider_max_retries,
+            model_kwargs=model_kwargs,
+        ).bind_tools(tools, tool_choice=params.tool_choice)
+
+    if model_id in VLLM_MODEL_IDS:
+        return ChatOpenAI(
+            model=dep or model_id,
+            api_key=VLLM_API_KEY,
+            base_url=VLLM_ENDPOINT,
+            temperature=params.temperature,
+            max_tokens=params.max_tokens,
             timeout=params.timeout,
             max_retries=provider_max_retries,
             model_kwargs=model_kwargs,
